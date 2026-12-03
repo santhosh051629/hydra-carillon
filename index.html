@@ -1,0 +1,899 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HYDRA CARILLON | The Living Delta</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:#030d19;color:#e8fbff;
+  font-family:'Rajdhani',sans-serif;
+  overflow:hidden;min-height:100vh;
+}
+#gameWrap{
+  width:100vw;height:100vh;display:flex;
+  align-items:center;justify-content:center;
+  background:
+  radial-gradient(ellipse at 50% 40%,#10334a 0%,#061522 55%,#020711 100%);
+}
+canvas{
+  display:block;width:100%;height:100%;
+  max-width:1600px;max-height:1000px;
+  object-fit:contain;cursor:crosshair;
+}
+#overlay{
+ position:fixed;inset:0;display:flex;
+ align-items:center;justify-content:center;
+ background:rgba(1,9,19,.78);
+ backdrop-filter:blur(9px);z-index:5;
+}
+.panel{
+ width:min(560px,92vw);padding:38px 32px;
+ text-align:center;border:1px solid #38d5d080;
+ background:linear-gradient(145deg,rgba(9,36,53,.97),rgba(3,13,28,.97));
+ box-shadow:0 0 70px #00d9ff20,inset 0 0 30px #00d9ff09;
+ border-radius:20px;position:relative;overflow:hidden;
+}
+.panel:before{
+ content:"";position:absolute;top:0;left:10%;
+ width:80%;height:2px;
+ background:linear-gradient(90deg,transparent,#42f5e5,transparent);
+}
+.eyebrow{
+ font-family:Orbitron,sans-serif;color:#52e9df;
+ font-size:10px;letter-spacing:5px;margin-bottom:15px;
+}
+h1{
+ font-family:Orbitron,sans-serif;font-size:clamp(29px,7vw,46px);
+ line-height:1.15;color:#f2ffff;
+ text-shadow:0 0 24px #22d9f5;
+ letter-spacing:2px;
+}
+.subtitle{color:#8db9c8;font-size:17px;margin:12px 0 24px}
+.description{
+ color:#b4d5df;font-size:15px;line-height:1.6;
+ margin:0 auto 23px;max-width:440px;
+}
+.features{
+ display:flex;justify-content:center;gap:9px;
+ flex-wrap:wrap;margin-bottom:25px;
+}
+.features span{
+ border:1px solid #267c83;background:#0b2936;
+ padding:7px 12px;border-radius:20px;
+ color:#8ff6e8;font-size:12px;letter-spacing:1px;
+}
+button{
+ border:0;cursor:pointer;
+ font-family:Orbitron,sans-serif;
+ font-weight:700;letter-spacing:2px;
+ color:#04151d;background:linear-gradient(110deg,#55f0d8,#4dbbfa);
+ padding:16px 35px;border-radius:8px;
+ box-shadow:0 0 25px #26dce455;
+ transition:.2s;font-size:13px;
+}
+button:hover{transform:translateY(-3px);box-shadow:0 0 38px #26dce488}
+.secondary{
+ margin-top:12px;background:transparent;
+ color:#8ceee6;border:1px solid #348c91;
+ box-shadow:none;padding:12px 22px;
+}
+.hint{font-size:12px;color:#668b9d;margin-top:18px;line-height:1.7}
+.hidden{display:none!important}
+#soundToggle{
+ position:fixed;right:18px;top:16px;z-index:10;
+ padding:9px 13px;background:#0b2738dd;
+ color:#8df7e8;border:1px solid #327c86;
+ font-size:10px;letter-spacing:1px;
+}
+</style>
+</head>
+<body>
+<div id="gameWrap"><canvas id="game"></canvas></div>
+
+<button id="soundToggle">♫ SOUND ON</button>
+
+<div id="overlay">
+ <div class="panel">
+  <div class="eyebrow">AN INTERACTIVE AQUATIC SIMULATION</div>
+  <h1 id="screenTitle">HYDRA<br>CARILLON</h1>
+  <div class="subtitle" id="screenSubtitle">THE LIVING DELTA</div>
+  <p class="description" id="screenDescription">
+   Deep inside the braided aqueducts, ancient harmonic bells control
+   the flow of water. Discover the right chords, unlock the gates,
+   and keep both output channels alive.
+  </p>
+  <div class="features" id="features">
+   <span>✦ HARMONIC BELLS</span>
+   <span>✦ WATER CONTROL</span>
+   <span>✦ 2 LEVELS</span>
+  </div>
+  <button id="mainButton">ENTER THE DELTA</button>
+  <br>
+  <button class="secondary hidden" id="nextButton">NEXT LEVEL →</button>
+  <div class="hint" id="screenHint">
+   KEYBOARD + MOUSE SUPPORTED<br>
+   HEADPHONES RECOMMENDED
+  </div>
+ </div>
+</div>
+
+<script>
+"use strict";
+
+// ==========================================
+// HYDRA CARILLON - GAME ENGINE
+// ==========================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const overlay = document.getElementById("overlay");
+
+const W = 1200;
+const H = 750;
+let scale = 1;
+let offsetX = 0;
+let offsetY = 0;
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1,2);
+  canvas.width = Math.floor(innerWidth*dpr);
+  canvas.height = Math.floor(innerHeight*dpr);
+  scale = Math.min(canvas.width/W,canvas.height/H);
+  offsetX = (canvas.width-W*scale)/2;
+  offsetY = (canvas.height-H*scale)/2;
+  ctx.setTransform(scale,0,0,scale,offsetX,offsetY);
+}
+window.addEventListener("resize",resize);
+resize();
+
+// ==========================================
+// AUDIO
+// ==========================================
+
+let audioCtx = null;
+let soundOn = true;
+
+function playTone(freq,duration=.35,type="sine",volume=.12){
+ if(!soundOn)return;
+ try{
+  audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type=type;
+  osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+  gain.gain.setValueAtTime(volume,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);
+  osc.connect(gain);gain.connect(audioCtx.destination);
+  osc.start();osc.stop(audioCtx.currentTime+duration);
+ }catch(e){}
+}
+function chordSound(){
+ [261.63,329.63,392].forEach((f,i)=>setTimeout(()=>playTone(f,.8,"sine",.07),i*80));
+}
+function errorSound(){playTone(115,.25,"sawtooth",.07)}
+function clickSound(){playTone(500,.12,"triangle",.05)}
+
+document.getElementById("soundToggle").onclick=()=>{
+ soundOn=!soundOn;
+ document.getElementById("soundToggle").textContent=
+ soundOn?"♫ SOUND ON":"♫ SOUND OFF";
+};
+
+// ==========================================
+// LEVEL DATA
+// ==========================================
+
+const levels=[
+ {
+  name:"THE QUIET CONFLUENCE",
+  subtitle:"LEVEL 01 // AWAKENING",
+  time:100,
+  gates:3,
+  stability:7,
+  balance:12,
+  difficulty:"EASY",
+  target:50,
+  hazards:false,
+  sequences:[
+   [0,1,2],
+   [2,1,3],
+   [0,2,3]
+  ]
+ },
+ {
+  name:"THE SINKING DELTA",
+  subtitle:"LEVEL 02 // FLOOD PROTOCOL",
+  time:115,
+  gates:4,
+  stability:12,
+  balance:18,
+  difficulty:"HARD",
+  target:50,
+  hazards:true,
+  sequences:[
+   [1,3,0],
+   [2,0,3],
+   [3,1,2],
+   [0,2,1]
+  ]
+ }
+];
+
+const bells=[
+ {name:"SOL",note:"C4",freq:261.63,color:"#5df5e6",x:300,y:292},
+ {name:"LUNA",note:"E4",freq:329.63,color:"#63b8ff",x:510,y:245},
+ {name:"TIDE",note:"G4",freq:392,color:"#bc8aff",x:720,y:292},
+ {name:"AQUA",note:"B4",freq:493.88,color:"#ffc96c",x:930,y:245}
+];
+
+// ==========================================
+// GAME STATE
+// ==========================================
+
+let state="menu";
+let levelIndex=0;
+let level=levels[0];
+let timeLeft=100;
+let score=0;
+let gateIndex=0;
+let chordStep=0;
+let stability=0;
+let split=50;
+let flowTime=0;
+let elapsed=0;
+let particles=[];
+let ripples=[];
+let floatingTexts=[];
+let shake=0;
+let flash=0;
+let hazardBell=-1;
+let hazardTimer=0;
+let hazardCooldown=0;
+let lastTime=0;
+let mouse={x:0,y:0};
+let sequenceMessage="";
+let sequenceMessageTimer=0;
+
+function startLevel(index){
+ levelIndex=index;
+ level=levels[index];
+ state="playing";
+ timeLeft=level.time;
+ score=0;
+ gateIndex=0;
+ chordStep=0;
+ stability=0;
+ split=50;
+ flowTime=0;
+ elapsed=0;
+ particles=[];
+ ripples=[];
+ floatingTexts=[];
+ shake=0;
+ flash=0;
+ hazardBell=-1;
+ hazardTimer=0;
+ hazardCooldown=6;
+ sequenceMessage="THE DELTA IS WAITING...";
+ sequenceMessageTimer=3;
+ overlay.classList.add("hidden");
+}
+
+function showScreen(title,subtitle,description,buttonText,buttonAction,extra=""){
+ document.getElementById("screenTitle").innerHTML=title;
+ document.getElementById("screenSubtitle").textContent=subtitle;
+ document.getElementById("screenDescription").textContent=description;
+ document.getElementById("mainButton").textContent=buttonText;
+ document.getElementById("mainButton").onclick=buttonAction;
+ document.getElementById("features").innerHTML=extra;
+ document.getElementById("screenHint").textContent=
+ "KEYBOARD + MOUSE SUPPORTED";
+ document.getElementById("nextButton").classList.add("hidden");
+ overlay.classList.remove("hidden");
+}
+
+function winLevel(){
+ if(state!=="playing")return;
+ state="won";
+ score+=Math.round(timeLeft*10)+gateIndex*500;
+ if(levelIndex===0){
+  showScreen("GATE<br>RESONANCE","LEVEL 01 COMPLETE",
+   "Excellent! You restored the first waterway. The acoustic gates have opened and both output chutes are flowing. The deeper delta awaits.",
+   "CONTINUE",()=>startLevel(1),
+   "<span>✦ 3 GATES OPENED</span><span>✦ FLOW RESTORED</span>");
+  document.getElementById("nextButton").classList.remove("hidden");
+  document.getElementById("nextButton").onclick=()=>startLevel(1);
+ }else{
+  showScreen("DELTA<br>MASTERED","MISSION COMPLETE",
+   "You conquered the Hydra Carillon. All acoustic gates are open, both output chutes are balanced, and the ancient delta is alive again. Final score: "+score,
+   "PLAY AGAIN",()=>startLevel(0),
+   "<span>✦ 7 GATES RESTORED</span><span>✦ DELTA MASTER</span>");
+ }
+}
+
+function loseLevel(reason){
+ if(state!=="playing")return;
+ state="lost";
+ showScreen("SYSTEM<br>COLLAPSE","MISSION FAILED",
+ reason+" The aqueduct system has lost harmonic stability. Try again and restore the flow.",
+ "RESTART LEVEL",()=>startLevel(levelIndex),
+ "<span>✦ RETRY AVAILABLE</span>");
+}
+
+// ==========================================
+// PLAYER INPUT
+// ==========================================
+
+function strikeBell(index){
+ if(state!=="playing")return;
+ if(index<0||index>3)return;
+ if(level.hazards&&hazardBell===index){
+  floatingText("LOCKED BY SILT!",bells[index].x,bells[index].y-60,"#ff6679");
+  errorSound();
+  shake=5;
+  return;
+ }
+
+ const b=bells[index];
+ ripples.push({x:b.x,y:b.y+20,r:5,alpha:1,color:b.color});
+ for(let i=0;i<14;i++){
+  const a=Math.random()*Math.PI*2;
+  const speed=1+Math.random()*3;
+  particles.push({
+   x:b.x,y:b.y,
+   vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+   life:1,size:2+Math.random()*3,color:b.color
+  });
+ }
+ playTone(b.freq,.65,"sine",.13);
+ score+=10;
+
+ const required=level.sequences[gateIndex][chordStep];
+
+ if(index===required){
+  chordStep++;
+  floatingText("RESONANCE +10",b.x,b.y-65,b.color);
+  if(chordStep===3){
+   chordStep=0;
+   gateIndex++;
+   score+=300;
+   chordSound();
+   flash=1;
+   shake=8;
+   for(let i=0;i<55;i++){
+    particles.push({
+     x:600,y:400,vx:(Math.random()-.5)*9,
+     vy:(Math.random()-.5)*9,life:1,
+     size:2+Math.random()*5,color:["#5df5e6","#fff1a6","#63b8ff"][i%3]
+    });
+   }
+   sequenceMessage="ACOUSTIC GATE UNLOCKED!";
+   sequenceMessageTimer=2.5;
+   if(gateIndex>=level.gates){
+    // The player still needs to maintain balanced flow.
+    sequenceMessage="ALL GATES OPEN! MAINTAIN THE FLOW!";
+   }
+  }
+ }else{
+  chordStep=0;
+  score=Math.max(0,score-25);
+  errorSound();
+  shake=5;
+  floatingText("WRONG TONE - TRY AGAIN",b.x,b.y-65,"#ff687c");
+  sequenceMessage="DISSONANCE! CHORD RESET";
+  sequenceMessageTimer=1.7;
+ }
+}
+
+function floatingText(text,x,y,color){
+ floatingTexts.push({text,x,y,color,life:1});
+}
+
+function changeSplit(amount){
+ if(state!=="playing")return;
+ split=Math.max(5,Math.min(95,split+amount));
+ clickSound();
+}
+
+window.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();
+ if(state!=="playing"){
+  if(e.key==="Enter"&&state==="menu")startLevel(0);
+  return;
+ }
+ if(e.key==="1")strikeBell(0);
+ if(e.key==="2")strikeBell(1);
+ if(e.key==="3")strikeBell(2);
+ if(e.key==="4")strikeBell(3);
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="q")changeSplit(-2);
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="e")changeSplit(2);
+ if(e.key==="r")startLevel(levelIndex);
+});
+
+function canvasPoint(e){
+ const rect=canvas.getBoundingClientRect();
+ const x=(e.clientX-rect.left)*canvas.width/rect.width;
+ const y=(e.clientY-rect.top)*canvas.height/rect.height;
+ return {x:(x-offsetX)/scale,y:(y-offsetY)/scale};
+}
+
+canvas.addEventListener("pointerdown",e=>{
+ const p=canvasPoint(e);
+ mouse=p;
+ if(state!=="playing")return;
+
+ // Bell interaction
+ for(let i=0;i<bells.length;i++){
+  const b=bells[i];
+  if(Math.hypot(p.x-b.x,p.y-b.y)<48){
+   strikeBell(i);return;
+  }
+ }
+
+ // Flow controls
+ if(p.y>590&&p.x<540)changeSplit(-3);
+ if(p.y>590&&p.x>660)changeSplit(3);
+});
+
+// ==========================================
+// VISUAL HELPERS
+// ==========================================
+
+function roundedRect(x,y,w,h,r,fill,stroke){
+ ctx.beginPath();
+ ctx.roundRect(x,y,w,h,r);
+ if(fill){ctx.fillStyle=fill;ctx.fill()}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
+}
+
+function text(str,x,y,size,color="#eaffff",align="left",font="Rajdhani"){
+ ctx.font=`600 ${size}px ${font}`;
+ ctx.fillStyle=color;
+ ctx.textAlign=align;
+ ctx.fillText(str,x,y);
+}
+
+function glowCircle(x,y,r,color,blur=20){
+ ctx.save();
+ ctx.shadowColor=color;
+ ctx.shadowBlur=blur;
+ ctx.fillStyle=color;
+ ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+}
+
+function line(x1,y1,x2,y2,color,width=1){
+ ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+}
+
+function background(){
+ const g=ctx.createLinearGradient(0,0,0,H);
+ g.addColorStop(0,"#071c30");
+ g.addColorStop(.52,"#0b3040");
+ g.addColorStop(1,"#04121f");
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+ // Distant architecture
+ for(let i=0;i<12;i++){
+  let x=i*115;
+  let h=70+(i%4)*28;
+  ctx.fillStyle="#102d3a";
+  ctx.fillRect(x,135-h,72,h+30);
+  ctx.fillStyle="#1b4651";
+  ctx.fillRect(x+8,135-h+10,56,4);
+  for(let j=0;j<3;j++){
+   ctx.fillStyle="#1b5360";
+   ctx.fillRect(x+13+j*17,135-h+25,6,17);
+  }
+ }
+
+ // Moonlight beams
+ ctx.save();
+ ctx.globalAlpha=.06;
+ for(let i=0;i<6;i++){
+  ctx.fillStyle="#69edee";
+  ctx.beginPath();
+  ctx.moveTo(130+i*190,0);
+  ctx.lineTo(190+i*190,0);
+  ctx.lineTo(290+i*190,550);
+  ctx.lineTo(180+i*190,550);
+  ctx.fill();
+ }
+ ctx.restore();
+
+ // Background stars
+ for(let i=0;i<55;i++){
+  const x=(i*197)%W;
+  const y=(i*83)%550;
+  ctx.globalAlpha=.2+.15*Math.sin(elapsed*2+i);
+  ctx.fillStyle="#a1f7ff";
+  ctx.fillRect(x,y,2,2);
+ }
+ ctx.globalAlpha=1;
+}
+
+function drawCanals(){
+ // Outer stone structure
+ roundedRect(65,360,1070,195,30,"#142e3b","#366475");
+ roundedRect(78,374,1044,166,23,"#061c2b","#234f61");
+
+ // Two braided canals
+ for(let i=0;i<2;i++){
+  const y=391+i*78;
+  const water=ctx.createLinearGradient(0,y,0,y+55);
+  water.addColorStop(0,i===0?"#14758b":"#115d85");
+  water.addColorStop(.5,i===0?"#0b526f":"#0b416d");
+  water.addColorStop(1,"#062d49");
+  roundedRect(95,y,1010,57,15,water,"#3e8b9b");
+
+  // Animated current
+  ctx.save();
+  ctx.beginPath();ctx.roundRect(95,y,1010,57,15);ctx.clip();
+  for(let j=0;j<19;j++){
+   const x=((j*72+elapsed*(65+i*18))%1060)+75;
+   const yy=y+12+Math.sin(elapsed*2+j)*18;
+   ctx.globalAlpha=.25+.2*Math.sin(elapsed+j);
+   line(x,yy,x+28,yy-2,"#8cf6ee",2);
+  }
+  ctx.restore();
+ }
+ ctx.globalAlpha=1;
+
+ // Channel separator
+ roundedRect(95,449,1010,9,4,"#476c76","#8cb9b8");
+ text("UPPER CURRENT",105,386,10,"#9ae5ed");
+ text("LOWER CURRENT",105,464,10,"#9ae5ed");
+
+ // Input channel
+ roundedRect(35,419,85,36,12,"#244653","#72bac0");
+ text("SOURCE",77,442,11,"#d6ffff","center","Orbitron");
+
+ // Output chutes
+ for(let i=0;i<2;i++){
+  const x=1080;
+  const y=393+i*78;
+  roundedRect(x,y,90,52,10,"#1b3e4b","#58b9b6");
+  text(i===0?"CHUTE A":"CHUTE B",1124,y+31,11,"#b9ffff","center","Orbitron");
+  glowCircle(1092,y+26,5,i===0?"#5bf2d8":"#69baff",12);
+ }
+
+ // Water gate locks
+ for(let i=0;i<level.gates;i++){
+  const x=220+i*250;
+  const unlocked=i<gateIndex;
+  ctx.save();
+  ctx.shadowColor=unlocked?"#47ffe0":"#a3b5bc";
+  ctx.shadowBlur=unlocked?22:5;
+  roundedRect(x-7,372,14,173,
+   unlocked?"#39d9c4":"#6d8990",
+   unlocked?"#a2fff1":"#a5bec0");
+  ctx.restore();
+  if(unlocked){
+   text("OPEN",x,365,10,"#72ffe6","center","Orbitron");
+  }else{
+   text("LOCK",x,365,10,"#9db4bb","center","Orbitron");
+  }
+  for(let k=0;k<5;k++){
+   line(x-5,390+k*28,x+5,390+k*28,
+    unlocked?"#d0fff6":"#324e59",2);
+  }
+ }
+}
+
+function drawArchitecture(){
+ // Bell support pillars
+ bells.forEach((b,i)=>{
+  const p=ctx.createLinearGradient(b.x-20,0,b.x+20,0);
+  p.addColorStop(0,"#263e4a");
+  p.addColorStop(.5,"#6a8790");
+  p.addColorStop(1,"#172c3a");
+  roundedRect(b.x-22,b.y+30,44,95,7,p,"#87aeb0");
+  roundedRect(b.x-31,b.y+116,62,12,5,"#526e76","#a4d2d1");
+  roundedRect(b.x-17,b.y+42,34,5,2,"#b4e4df");
+ });
+
+ // Hanging wires
+ bells.forEach((b,i)=>{
+  line(b.x,b.y-75,b.x,b.y-28,"#90b8ba",3);
+  glowCircle(b.x,b.y-75,3,"#69f5e6",9);
+ });
+}
+
+function drawBell(b,i){
+ const locked=level.hazards&&hazardBell===i;
+ const active=chordStep>0&&level.sequences[gateIndex]&&
+ level.sequences[gateIndex][chordStep]===i;
+ const pulse=1+Math.sin(elapsed*3+i)*.035;
+ ctx.save();
+ ctx.translate(b.x,b.y);
+ ctx.scale(pulse,pulse);
+
+ // Glow
+ if(!locked)glowCircle(0,0,39,b.color,active?38:19);
+
+ // Bell shadow
+ ctx.fillStyle="#020c14";
+ ctx.beginPath();ctx.ellipse(0,24,31,9,0,0,Math.PI*2);ctx.fill();
+
+ // Bell body
+ const g=ctx.createLinearGradient(-28,-28,28,30);
+ g.addColorStop(0,"#f5e9bb");
+ g.addColorStop(.2,b.color);
+ g.addColorStop(.55,"#526e85");
+ g.addColorStop(1,"#152e48");
+ ctx.fillStyle=locked?"#48565d":g;
+ ctx.beginPath();
+ ctx.moveTo(-25,-18);
+ ctx.quadraticCurveTo(-24,15,-32,20);
+ ctx.lineTo(32,20);
+ ctx.quadraticCurveTo(24,15,25,-18);
+ ctx.quadraticCurveTo(0,-38,-25,-18);
+ ctx.fill();
+ ctx.strokeStyle=locked?"#68767d":"#b8fff0";
+ ctx.lineWidth=2;ctx.stroke();
+
+ // Rim and clapper
+ ctx.beginPath();ctx.ellipse(0,19,32,7,0,0,Math.PI*2);
+ ctx.strokeStyle="#e4e7c8";ctx.lineWidth=3;ctx.stroke();
+ ctx.beginPath();ctx.arc(0,22,5,0,Math.PI*2);
+ ctx.fillStyle="#f7e4aa";ctx.fill();
+
+ if(locked){
+  ctx.strokeStyle="#ff687a";ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(-21,-27);ctx.lineTo(21,27);
+  ctx.moveTo(21,-27);ctx.lineTo(-21,27);ctx.stroke();
+ }
+ ctx.restore();
+
+ text(b.name,b.x,b.y+52,15,locked?"#ff8590":b.color,"center","Orbitron");
+ text(b.note+"  ["+(i+1)+"]",b.x,b.y+69,11,"#b1d2dc","center");
+ if(locked)text("SILT LOCK",b.x,b.y-48,10,"#ff7789","center","Orbitron");
+ else if(active)text("NEXT TONE",b.x,b.y-48,10,"#ffffff","center","Orbitron");
+}
+
+function drawTarget(){
+ roundedRect(355,82,490,108,14,"#071a2aee","#317c89");
+ text("HARMONIC CHORD // REQUIRED",600,105,12,"#76dcd8","center","Orbitron");
+ const seq=level.sequences[Math.min(gateIndex,level.gates-1)];
+ const names=["SOL","LUNA","TIDE","AQUA"];
+ for(let i=0;i<3;i++){
+  const x=500+i*100;
+  const complete=i<chordStep;
+  const b=bells[seq[i]];
+  glowCircle(x,145,17,complete?"#51ffcb":b.color,complete?20:9);
+  ctx.beginPath();ctx.arc(x,145,13,0,Math.PI*2);
+  ctx.fillStyle=complete?"#5cf6d2":"#173b4b";ctx.fill();
+  text(complete?"✓":names[seq[i]],x,149,complete?17:9,
+   complete?"#041b23":b.color,"center","Orbitron");
+  if(i<2)line(x+23,145,x+77,145,complete?"#58f8d3":"#345c6a",2);
+ }
+ text("GATE "+Math.min(gateIndex+1,level.gates)+" / "+level.gates,600,178,10,"#c3e5e9","center","Orbitron");
+}
+
+function drawFlowControls(){
+ roundedRect(280,585,640,116,16,"#071b2aee","#327c88");
+ text("DUAL OUTPUT FLOW REGULATOR",600,608,12,"#7ce9df","center","Orbitron");
+ text("CHUTE A",350,636,11,"#62e8d8","center","Orbitron");
+ text("CHUTE B",850,636,11,"#79bfff","center","Orbitron");
+
+ // Track
+ roundedRect(380,623,440,16,8,"#1a3e4d","#477785");
+ const px=380+(split/100)*440;
+ glowCircle(px,631,12,"#e7ffff",16);
+ ctx.beginPath();ctx.arc(px,631,8,0,Math.PI*2);
+ ctx.fillStyle="#d7fff8";ctx.fill();
+
+ text(Math.round(split)+"%",350,663,16,"#7af9df","center","Orbitron");
+ text(Math.round(100-split)+"%",850,663,16,"#8acbff","center","Orbitron");
+ text("Q / ←",350,682,10,"#9bbdc8","center");
+ text("E / →",850,682,10,"#9bbdc8","center");
+ text("MAINTAIN 42–58% TO BUILD STABILITY",600,690,10,"#b2d5db","center","Orbitron");
+
+ // Balance meter
+ const balanced=Math.abs(split-50)<=level.balance;
+ roundedRect(490,648,220,6,3,"#254653");
+ roundedRect(490,648,220*stability/level.stability,6,3,
+ balanced?"#4df1ca":"#f6b35c");
+}
+
+function drawHUD(){
+ // Top bar
+ roundedRect(25,18,1150,48,12,"#061522e8","#285365");
+ text("HYDRA / CARILLON",45,47,16,"#8df8e8","left","Orbitron");
+ text(level.subtitle,600,46,12,"#9ac7d1","center","Orbitron");
+ text("SCORE  "+String(score).padStart(5,"0"),1150,47,14,"#fff0a6","right","Orbitron");
+
+ // Time
+ roundedRect(35,78,190,58,10,"#071b2b","#315c69");
+ text("REMAINING TIME",50,98,10,"#8cbac4");
+ text(Math.ceil(timeLeft)+"s",50,124,22,timeLeft<20?"#ff7284":"#e5ffff","left","Orbitron");
+
+ // Gate progress
+ roundedRect(35,151,190,65,10,"#071b2b","#315c69");
+ text("GATE PROGRESS",50,173,10,"#8cbac4");
+ for(let i=0;i<level.gates;i++){
+  roundedRect(50+i*53,185,40,7,3,i<gateIndex?"#4cf3d5":"#34505d");
+ }
+
+ // Stability
+ roundedRect(975,78,190,58,10,"#071b2b","#315c69");
+ text("FLOW STABILITY",990,98,10,"#8cbac4");
+ text(Math.floor(stability)+"/"+level.stability,990,124,20,"#7bf3df","left","Orbitron");
+ roundedRect(990,128,155,4,2,"#294654");
+ roundedRect(990,128,155*stability/level.stability,4,2,"#4ff5d2");
+
+ // Difficulty
+ roundedRect(975,151,190,65,10,"#071b2b","#315c69");
+ text("ZONE STATUS",990,173,10,"#8cbac4");
+ text(level.difficulty,990,199,16,level.hazards?"#ff8993":"#70f4d8","left","Orbitron");
+}
+
+function drawHazards(){
+ if(!level.hazards)return;
+ if(hazardBell>=0){
+  const b=bells[hazardBell];
+  ctx.save();
+  ctx.globalAlpha=.22+.1*Math.sin(elapsed*9);
+  ctx.fillStyle="#ff4d68";
+  ctx.beginPath();ctx.arc(b.x,b.y,57,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  for(let i=0;i<3;i++){
+   ctx.strokeStyle=`rgba(255,88,110,${.4-i*.1})`;
+   ctx.lineWidth=2;
+   ctx.beginPath();ctx.arc(b.x,b.y,42+i*9,0,Math.PI*2);ctx.stroke();
+  }
+ }
+}
+
+function drawEffects(dt){
+ particles.forEach(p=>{
+  p.x+=p.vx;p.y+=p.vy;p.vy+=.025;p.life-=dt;
+  ctx.globalAlpha=Math.max(0,p.life);
+  glowCircle(p.x,p.y,p.size,p.color,9);
+ });
+ particles=particles.filter(p=>p.life>0);
+ ctx.globalAlpha=1;
+
+ ripples.forEach(r=>{
+  r.r+=100*dt;r.alpha-=dt*1.1;
+  ctx.globalAlpha=Math.max(0,r.alpha);
+  ctx.strokeStyle=r.color;ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.stroke();
+ });
+ ripples=ripples.filter(r=>r.alpha>0);
+ ctx.globalAlpha=1;
+
+ floatingTexts.forEach(f=>{
+  f.y-=30*dt;f.life-=dt;
+  ctx.globalAlpha=Math.max(0,f.life);
+  text(f.text,f.x,f.y,13,f.color,"center","Orbitron");
+ });
+ floatingTexts=floatingTexts.filter(f=>f.life>0);
+ ctx.globalAlpha=1;
+}
+
+// ==========================================
+// GAME LOOP
+// ==========================================
+
+function update(dt){
+ if(state!=="playing")return;
+
+ elapsed+=dt;
+ timeLeft-=dt;
+ if(timeLeft<=0){
+  timeLeft=0;
+  loseLevel("Time ran out before the delta could be stabilized.");
+  return;
+ }
+
+ // Level 2 floodgate hazards
+ if(level.hazards){
+  hazardCooldown-=dt;
+  if(hazardBell<0&&hazardCooldown<=0){
+   hazardBell=Math.floor(Math.random()*4);
+   hazardTimer=3.4;
+   hazardCooldown=8+Math.random()*3;
+   floatingText("SILT FLOODGATE ACTIVE",600,330,"#ff7d8c");
+  }
+  if(hazardBell>=0){
+   hazardTimer-=dt;
+   if(hazardTimer<=0)hazardBell=-1;
+  }
+ }
+
+ // Flow balancing
+ const balanced=Math.abs(split-level.target)<=level.balance;
+ if(balanced){
+  stability=Math.min(level.stability,stability+dt);
+  flowTime+=dt;
+ }else{
+  stability=Math.max(0,stability-dt*.6);
+ }
+ if(gateIndex>=level.gates&&stability>=level.stability){
+  winLevel();return;
+ }
+
+ if(sequenceMessageTimer>0)sequenceMessageTimer-=dt;
+ if(flash>0)flash-=dt*1.7;
+ if(shake>0)shake*=.88;
+}
+
+function draw(){
+ ctx.setTransform(scale,0,0,scale,offsetX,offsetY);
+ ctx.clearRect(0,0,W,H);
+ ctx.save();
+ if(shake>.5)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+
+ background();
+ drawCanals();
+ drawArchitecture();
+
+ if(state==="playing"||state==="won"||state==="lost"){
+  drawTarget();
+  drawHazards();
+  bells.forEach(drawBell);
+  drawFlowControls();
+  drawHUD();
+
+  if(sequenceMessageTimer>0){
+   roundedRect(360,515,480,39,9,"#061824dd","#317d82");
+   text(sequenceMessage,600,540,12,"#9ff9ed","center","Orbitron");
+  }
+
+  if(flash>0){
+   ctx.fillStyle=`rgba(115,255,229,${flash*.12})`;
+   ctx.fillRect(0,0,W,H);
+  }
+ }else{
+  // Menu preview
+  drawTargetPreview();
+  bells.forEach(drawBell);
+  text("A LOST TECHNOLOGY IS WAITING TO BE AWAKENED",600,615,16,"#8ee7e0","center","Orbitron");
+  text("START YOUR JOURNEY THROUGH THE BRAIDED DELTA",600,642,12,"#80aebb","center");
+ }
+ drawEffects(.016);
+ ctx.restore();
+}
+
+function drawTargetPreview(){
+ roundedRect(355,82,490,108,14,"#071a2aee","#317c89");
+ text("ANCIENT HARMONIC ARRAY",600,120,14,"#80eee3","center","Orbitron");
+ text("FOUR BELLS // TWO OUTPUT CHUTES",600,153,12,"#9bcbd3","center","Orbitron");
+}
+
+// ==========================================
+// MAIN LOOP
+// ==========================================
+
+function loop(timestamp){
+ const dt=Math.min((timestamp-lastTime)/1000||0,.04);
+ lastTime=timestamp;
+ update(dt);
+ draw();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ==========================================
+// START SCREEN
+// ==========================================
+
+showScreen(
+ "HYDRA<br>CARILLON",
+ "THE LIVING DELTA",
+ "A forgotten civilization built a water network controlled by sound. Strike the correct bell sequences, unlock the ancient acoustic gates, and balance the two competing water outputs before the delta collapses.",
+ "ENTER THE DELTA",
+ ()=>startLevel(0),
+ "<span>✦ 2 UNIQUE LEVELS</span><span>✦ 4 TUNED BELLS</span><span>✦ DUAL WATER SYSTEM</span>"
+);
+</script>
+</body>
+</html>
