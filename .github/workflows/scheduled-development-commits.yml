@@ -1,0 +1,114 @@
+name: Scheduled Hydra Carillon Development Commits
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hydra-carillon-scheduled-commits
+  cancel-in-progress: false
+
+jobs:
+  development-log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Create the next development checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p development-log commit-progress
+          count_file="commit-progress/step.txt"
+          if [[ -f "$count_file" ]]; then
+            count=$(cat "$count_file")
+          else
+            count=0
+          fi
+
+          if (( count >= 19 )); then
+            echo "All 19 scheduled checkpoints are complete."
+            exit 0
+          fi
+
+          next=$((count + 1))
+          printf -v number "%02d" "$next"
+
+          titles=(
+            "Simulation architecture and core loop"
+            "Bell interaction and pointer input"
+            "Keyboard controls and input feedback"
+            "Harmonic sequence validation"
+            "Acoustic gate progression"
+            "Dual-channel water flow model"
+            "Output chute balance mechanics"
+            "Silt hazard timing and lock states"
+            "Scoring and resonance rewards"
+            "Countdown and stability pressure"
+            "Particle effects and impact feedback"
+            "Water animation and current rendering"
+            "Canvas scaling and viewport handling"
+            "Audio tones and chord feedback"
+            "Level one pacing and onboarding"
+            "Level two difficulty and hazard tuning"
+            "Win, loss, and restart state review"
+            "Interface clarity and player guidance"
+            "Final gameplay test checklist"
+          )
+
+          details=(
+            "Document the current single-canvas simulation structure, game states, level data, and update/render responsibilities."
+            "Record the bell hit areas, pointer coordinate conversion, and the strikeBell interaction path."
+            "Review the number-key bell mapping, flow adjustment keys, restart shortcut, and input-state guards."
+            "Describe how the required three-note patterns are checked, reset on dissonance, and advanced on success."
+            "Track gate unlock conditions, gate counters, visual state changes, and the transition after the final gate."
+            "Describe the two animated canal lanes, their independent visual currents, and the source-to-output flow."
+            "Review the split control, allowed balance range, and the goal of keeping both output channels healthy."
+            "Document hazard activation, locked-bell feedback, cooldown behavior, and the second-level hazard rules."
+            "Summarize resonance points, gate completion rewards, penalties for wrong notes, and final score calculation."
+            "Review level timers, elapsed-time updates, stability pressure, and the failure conditions shown to the player."
+            "Record the particle, ripple, floating-text, flash, and screen-shake effects used for musical feedback."
+            "Review the animated water gradients, moving current highlights, canal clipping, and background rendering layers."
+            "Document the fixed logical canvas size, device-pixel-ratio cap, letterboxing, and resize handling."
+            "Review oscillator setup, bell frequencies, chord playback, error tones, and the sound toggle."
+            "Describe the guided first level, its simpler rules, three-gate sequence, and onboarding expectations."
+            "Review the second level's extra gate, stricter sequence, silt hazards, and increased time/resource pressure."
+            "Check the menu, playing, won, and lost states, plus level continuation and restart paths."
+            "Review menu copy, HUD readability, control hints, sound status, and clarity of player feedback."
+            "List manual checks for bell sequences, wrong-note recovery, flow balance, hazards, timer expiry, and restarts."
+          )
+
+          title="${titles[$((next - 1))]}"
+          detail="${details[$((next - 1))]}"
+
+          cat > "development-log/phase-${number}.md" <<EOF
+          # Checkpoint ${number}: ${title}
+
+          This scheduled development checkpoint records one focused area of the Hydra Carillon simulation.
+
+          ## Focus
+          ${detail}
+
+          ## Project context
+          Hydra Carillon is a strike-driven 2D simulation set in braided delta aqueducts. Players ring tuned bells to unlock acoustic gates while balancing flow between two output chutes and avoiding silted floodgate locks.
+
+          ## Review outcome
+          This checkpoint preserves a traceable development note for the named system. It does not claim that source code was changed or that automated gameplay tests were run in this checkpoint.
+          EOF
+
+          printf '%s\n' "$next" > "$count_file"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "development-log/phase-${number}.md" "$count_file"
+          git commit -m "docs: record ${title}"
+          git push origin HEAD:main
